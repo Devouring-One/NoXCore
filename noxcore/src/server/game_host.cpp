@@ -2542,10 +2542,6 @@ void GameHost::onTextMessage(std::uint8_t peer, std::span<const std::uint8_t> se
     // (Team_GetObjectTeamByNetCode(data + 1), Team_IsObjectInTeam: none when it has no
     // team); anything else to every player. Each copy goes out at once in a datagram of its
     // own (Net_Send(.., 0) then Net_FlushStream(.., 1): not with the frame's update).
-    if (chat_.size() >= kChatKept) { // (the host's log of it: the oldest half let go)
-        chat_.erase(chat_.begin(), chat_.begin() + kChatKept / 2);
-    }
-    chat_.emplace_back(players_[peer].name, std::vector<std::uint8_t>(m.begin(), m.end()));
     const std::uint32_t speakerSerial = players_[peer].joinSerial; // (its join: a hook that lets it go, below)
     // A line as text (noxcpp's: a stock client's map vote, and a mode's own answers and
     // "?" commands, a noxsdl player's too).
@@ -2576,6 +2572,12 @@ void GameHost::onTextMessage(std::uint8_t peer, std::span<const std::uint8_t> se
         // onPayload's own check says.)
         if (const auto it = players_.find(peer); it == players_.end() || it->second.joinSerial != speakerSerial) {
             return;
+        }
+        if (!text.empty()) {
+            if (chat_.size() >= kChatKept) {
+                chat_.erase(chat_.begin(), chat_.begin() + kChatKept / 2);
+            }
+            chat_.push_back({players_.at(peer).name, strings::toUtf8(text), (m[3] & 1) != 0});
         }
     }
     World& world = server_.world();

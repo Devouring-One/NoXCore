@@ -25,6 +25,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -54,6 +55,20 @@ namespace noxserver {
 namespace {
 
 std::atomic<bool> stopAsked{false}; ///< Ctrl+C, or a service manager's stop
+
+void logLine(std::string line)
+{
+    const auto now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    // Keep player-supplied names and chat on one line, without terminal escapes.
+    std::ranges::replace_if(line, [](unsigned char c) { return c < 0x20 || c == 0x7F; }, ' ');
+    std::printf("[%02d:%02d:%02d] %s\n", local.tm_hour, local.tm_min, local.tm_sec, line.c_str());
+}
 
 void printLine(const std::string& line)
 {
@@ -158,11 +173,11 @@ public:
         }
         host_.poll(now);
         for (const auto& line : host_.takeLog()) {
-            std::printf("%s\n", line.c_str());
+            logLine(line);
         }
         if (host_.hosting() != posted_) {
             posted_ = host_.hosting();
-            std::printf("xwis: %s\n", posted_ ? "posted" : ("not posted " + host_.error()).c_str());
+            logLine(posted_ ? "xwis: posted" : "xwis: not posted " + host_.error());
         }
     }
     void stop() { host_.stop(); } // (the game off XWIS's list)
@@ -203,11 +218,11 @@ int run(const things::ThingDb& things, const fs::path& map, const Settings& sett
     std::signal(SIGTERM, [](int) { stopAsked = true; });
 
     const std::function<void(const std::string&)> command = [&](const std::string& line) {
-        std::printf("> %s\n", line.c_str());
+        logLine("> " + line);
         // (A mode's own lines first.)
         const auto lines = mode ? mode->console(game, line) : std::nullopt;
         for (const auto& out : lines ? *lines : game.command(line)) {
-            std::printf("%s\n", out.c_str());
+            logLine(out);
         }
     };
 #ifdef _WIN32
@@ -239,7 +254,7 @@ int run(const things::ThingDb& things, const fs::path& map, const Settings& sett
             hooks.eachTurn(game, now, command);
         }
         for (const auto& line : game.takeConsole()) {
-            std::printf("%s\n", line.c_str());
+            logLine(line);
         }
         while (const auto got = socket.receive(buffer)) {
             game.receive(got->from, std::span(buffer.data(), got->size), now);
@@ -260,23 +275,23 @@ int run(const things::ThingDb& things, const fs::path& map, const Settings& sett
         }
         for (const auto& [peer, p] : game.players()) {
             if (known.try_emplace(peer, p.name).second) {
-                std::printf("joined: %s\n", p.name.c_str());
+                logLine("joined: " + p.name);
             }
         }
         std::erase_if(known, [&](const auto& k) {
             if (game.players().contains(k.first)) {
                 return false;
             }
-            std::printf("left: %s\n", k.second.c_str());
+            logLine("left: " + k.second);
             return true;
         });
-        for (const auto& [who, bytes] : game.takeChat()) {
-            std::printf("chat from %s (%zu bytes)\n", who.c_str(), bytes.size());
+        for (const auto& line : game.takeChat()) {
+            logLine((line.team ? "[team] " : "[chat] ") + line.speaker + ": " + line.text);
         }
         std::fflush(stdout);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    std::printf("stopping\n");
+    logLine("stopping");
     if (xwis) {
         xwis->stop();
     }
@@ -572,8 +587,7 @@ int serve(Settings settings, const Hooks& hooks)
             .seed = static_cast<std::uint32_t>(std::chrono::system_clock::now().time_since_epoch().count()),
             .options = options,
             .slot = slot,
-            .log = [id = settings.modeId](
-                       std::string_view line) { std::printf("%s: %.*s\n", id.c_str(), static_cast<int>(line.size()), line.data()); },
+            .log = [id = settings.modeId](std::string_view line) { logLine(id + ": " + std::string(line)); },
             .modData = settings.programDir / "moddata"});
         if (const int swept = sweep(); swept != 0) {
             std::printf("%s: deleted %d old generated map(s)\n", settings.modeId.c_str(), swept);

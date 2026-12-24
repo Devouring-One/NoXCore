@@ -387,7 +387,7 @@ void GameHost::onServerCmd(std::uint8_t peer, std::uint8_t cmd, const std::u16st
                 observerLeftPlay(f);
             }
             removeTeamMember(world, *unit);
-            print("observermode");
+            printText(it->second.name + ": " + stringLine("ParseCmd.c:observermode", {"on"}));
         }
         break;
     }

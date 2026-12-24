@@ -60,6 +60,13 @@ Use --camper-alarm to mark campers. The alarm is always on in CTF and Eliminatio
 
 The console
 -----------
+Player events and chat use the server's local time. Both public and team chat are
+visible to the server operator and included when you redirect stdout to a log:
+
+  [18:42:01] joined: Alice
+  [18:42:12] [chat] Alice: Hello!
+  [18:42:19] [team] Bob: Defend the flag!
+
 Type host commands while it runs:
 
   list users                who's in

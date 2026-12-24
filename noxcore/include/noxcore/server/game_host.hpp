@@ -985,9 +985,14 @@ public:
     /// `rate` frames (SrvNet_UpdateAllClients).
     void setNetRate(int rate);
     int netRate() const noexcept { return netRate_; }
-    /// Chat lines relayed, for logging: (speaker's name, the message's bytes). At most kChatKept
+    struct ChatLine {
+        std::string speaker;
+        std::string text;
+        bool team;
+    };
+    /// Chat lines for logging, decoded as UTF-8 while the sender is known. At most kChatKept
     /// wait for it (a host nobody takes them from, noxsdl's, lets the oldest half go).
-    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> takeChat() { return std::exchange(chat_, {}); }
+    std::vector<ChatLine> takeChat() { return std::exchange(chat_, {}); }
     static constexpr std::size_t kChatKept = 1000;
 
     /// A line for the host's console (server_parseCmdText as the host runs it: the
@@ -1517,7 +1522,7 @@ private:
     std::vector<std::uint8_t> dropAfterFrame_; ///< (Plr_DisconnectByIndex from the frame's update)
     std::map<std::uint8_t, HostedPlayer> players_;
     std::uint32_t joinSerials_ = 0; ///< (the last HostedPlayer::joinSerial given)
-    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> chat_;
+    std::vector<ChatLine> chat_;
     std::uint32_t startMs_ = 0;
     bool started_ = false;
     std::uint64_t substepsRun_ = 0;
